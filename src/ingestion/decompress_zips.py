@@ -1,27 +1,18 @@
 
 from src.config import RAW_FILES_PATH, ZIPFILES_PATH
-import bz2
-from bz2 import decompress
 from pathlib import Path
 import os
 import tarfile
 
 
-# def extract_content(zip_dir, filename: str | Path, dest_path: Path | str):
-#     filepath = os.path.join(zip_dir, filename)
-#     new_name = str(filename).strip('.bz2')
-#     newfilepath = os.path.join(dest_path, new_name)
-#     with open(newfilepath, 'wb') as new_file, bz2.BZ2File(filepath, 'rb') as file:
-#         for data in iter(lambda: file.read(100 * 1024), b''):
-#             new_file.write(data)
-
-
+# Fix: Remove unused bz2 imports, use context manager, extract safely with filter='data',
+# and isolate each archive into its own subdirectory to prevent silent file overwriting
 def extract_content(zip_dir, filename: str | Path, dest_path: Path | str):
     fullpath = Path(zip_dir) / filename
-    file = tarfile.open(fullpath)
-    file.extractall(dest_path)
-    file.close()
-
+    archive_dir = Path(dest_path) / Path(filename).name.replace(".tar.bz2", "")
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fullpath) as file:
+        file.extractall(archive_dir, filter="data")
 
 
 if __name__ == "__main__":

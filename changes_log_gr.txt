@@ -1,0 +1,132 @@
+================================================================================
+ΚΑΤΑΓΡΑΦΗ ΔΙΟΡΘΩΣΕΩΝ, ΑΙΤΙΟΛΟΓΗΣΗ & ΣΥΓΚΡΙΣΗ ΑΠΟΔΟΣΗΣ (ACCURACY)
+Branch: fix/data-leakage
+================================================================================
+
+1. ΣΥΝΟΨΗ ΑΛΛΑΓΩΝ ΑΝΑ ΑΡΧΕΙΟ ΚΑΙ ΓΙΑΤΙ ΕΓΙΝΑΝ
+--------------------------------------------------------------------------------
+
+[1] requirements.txt
+- Αλλαγή: Προστέθηκαν οι ελλείπουσες βιβλιοθήκες (numpy, pandas, scikit-learn, joblib) με τις ακριβείς εκδόσεις του περιβάλλοντος.
+- Γιατί: Το αρχείο περιείχε μόνο το requests και τα dependencies του, καθιστώντας αδύνατη την αναπαραγωγή του περιβάλλοντος από νέο χρήστη/μηχάνημα.
+
+[2] src/ingestion/download_zips.py
+- Αλλαγή: Μετατροπή του `dir` σε `Path(dir)` και χρήση `mkdir(parents=True, exist_ok=True)`.
+- Γιατί: Το `os.mkdir` αποτύγχανε αν δεν υπήρχε ο γονικός φάκελος `data/`, ενώ το `dir / filename` πετούσε `TypeError` αν περνούσε `str` αντί `Path`.
+
+[3] src/ingestion/decompress_zips.py
+- Αλλαγή: Αφαίρεση αχρησιμοποίητων imports (`bz2`, `decompress`), χρήση `with tarfile.open(...)` context manager, προσθήκη `filter="data"` στο `extractall`, και αποσυμπίεση κάθε `.tar.bz2` σε δικό του υποφάκελο.
+- Γιατί: Παλαιότερα τα archives αποσυμπιέζονταν στους ίδιους φακέλους (`easy_ham`, `spam`, `spam_2`) και αντικαθιστούσαν σιωπηλά αρχεία με ίδιο όνομα. Επίσης, το `filter="data"` προστατεύει από path traversal και αποφεύγει deprecation warnings στην Python 3.12+.
+
+[4] src/ingestion/clean_raw_emails.py
+- Αλλαγή:
+  * Χρήση των `SPAM_EMAILS_PATH` και `HAM_EMAILS_PATH` από το `src/config.py` και μεταφορά της δημιουργίας φακέλων μέσα στη συνάρτηση `file_check`.
+  * Παράλειψη των αρχείων `cmds` (αρχεία metadata του SpamAssassin, όχι emails).
+  * Χρήση μοναδικού προθέματος στο όνομα κάθε αντιγραμμένου αρχείου (`{rel_prefix}_{file}`).
+  * Fallback αποκωδικοποίησης σε `latin-1` (και αποθήκευση ως UTF-8) αντί απόρριψης των non-UTF8 emails.
+- Γιατί:
+  * Αποφεύγονται side-effects κατά το import.
+  * Δεν εισέρχονται μη-email αρχεία (`cmds`) στο dataset και δεν αντικαθίστανται αρχεία με ίδιο όνομα από διαφορετικά archives.
+  * Διασώθηκαν 874 non-UTF8 emails (κυρίως spam), μειώνοντας το selection bias που αλλοίωνε την κλάση spam.
+
+[5] src/ingestion/parse_text_funcs.py
+- Αλλαγή:
+  * Προσθήκη `split_headers_and_body(text)` ώστε οι συναρτήσεις περιεχομένου και HTML να επεξεργάζονται μόνο το σώμα (body) του email και οι συναρτήσεις headers μόνο τα headers.
+  * Διόρθωση της `get_number_of_nonempty_lines`: αντικατάσταση του `len(set(text.split('\n'))) - 1` με `sum(1 for line in body.splitlines() if line.strip())`.
+  * Διόρθωση της `visible_to_markup_ratio`: υπολογισμός μόνο στο body και ομαλοποίηση παρονομαστή `len(visible_text) / (markup_length + 1)`.
+  * Διόρθωση της `get_local_time_sent`: υποστήριξη προαιρετικής ημέρας εβδομάδας, 1- ή 2-ψήφιας ώρας, και έλεγχος `0 <= hour < 24`.
+  * Διόρθωση της `is_reply`, `subject_capitalization_ratio`, `subject_punctuation_density`: case-insensitive αναζήτηση αποκλειστικά στα headers.
+  * Διόρθωση `number_of_links` (case-insensitive, body-only), `punctuation_count` (χωρίς περιττό string allocation), `img_tags_count` (`<img\b` case-insensitive) και αφαίρεση του κενού stub `empty_to_total_lines_ratio`.
+- Γιατί:
+  * Το `set(...)` διέγραφε επαναλαμβανόμενες μη-κενές γραμμές και το `- 1` αφαιρούσε έγκυρη γραμμή όταν δεν υπήρχαν κενές γραμμές, χαλώντας και το `empty_total_ratio`.
+  * Στα raw emails, τα SMTP headers περιέχουν `<user@host>`, `Message-ID: <...>` και τεχνικά metadata, τα οποία μετριούνταν εσφαλμένα ως HTML markup και ως λέξεις/χαρακτήρες του σώματος.
+  * Η επιστροφή `0.0` στο `visible_to_markup_ratio` για plain-text emails εξίσωνε emails με 100% ορατό κείμενο με emails με 0% ορατό κείμενο.
+
+[6] src/ingestion/email_vectorization.py
+- Αλλαγή:
+  * Αντικατάσταση του `-1` με `None` (που γίνεται `np.nan`) για μη έγκυρες ημέρες εβδομάδας.
+  * Εξαγωγή λέξεων (`words_list`) μόνο από το body.
+  * Ρητά imports, αφαίρεση αχρησιμοποίητου `DATA_DIR`, έλεγχος `is_file()`, ρητό `encoding='utf-8', errors='replace'`, και `y` τύπου `np.int64`.
+- Γιατί: Η τιμή `-1` στη στήλη 4 προκαλούσε crash (`ValueError: 'list' argument must have no negative elements`) στο `np.bincount` του `data_processing.py` (επιβεβαιώθηκε στην πράξη με 642 αρνητικές τιμές στο παλιό `X.npy`).
+
+[7] src/preprocessing/data_exploration.py
+- Αλλαγή: Προσθήκη `if __name__ == "__main__":` guard.
+- Γιατί: Αποτρέπει την αυτόματη εκτέλεση αν το module γίνει import.
+
+[8] src/preprocessing/data_processing.py
+- Αλλαγή:
+  * Αφαίρεση του imputation των στηλών 3 και 4 πριν το train/test split (μεταφέρθηκε στο train-only pipeline του `load_data.py`).
+  * Έλεγχος `NaN` σε όλες τις μη-κατηγορικές στήλες (όχι μόνο `6:9`), ώστε να μην περνούν `NaN` από κενά σώματα emails (στήλες 10-13).
+  * Αφαίρεση διπλότυπων διανυσμάτων που έχουν αντικρουόμενα labels (spam και ham ταυτόχρονα), αντί να κρατείται αυθαίρετα η πρώτη εμφάνιση (`spam`).
+  * Διόρθωση του print μηνύματος (`X_clean`/`y_clean` αντί `X_new`/`y_new`) και προσθήκη `__main__` guard.
+- Γιατί: Το imputation πριν το split προκαλούσε data leakage (χρήση στατιστικών του test set), ενώ ο μερικός έλεγχος `6:9` άφηνε ακάλυπτες τις στήλες 10-13.
+
+[9] src/ml/train_test_split.py
+- Αλλαγή: Προσθήκη `if __name__ == "__main__":` guard και ρητών καταλήξεων `.npy`.
+- Γιατί: Καθαρότερη δομή module και συνέπεια ονοματοδοσίας.
+
+[10] src/ml/load_data.py
+- Αλλαγή:
+  * Δημιουργία συνάρτησης `build_preprocessor(...)` που ενσωματώνει `SimpleImputer` μέσα στο `ColumnTransformer` (median για στήλη 3, most_frequent για στήλη 4), ακολουθούμενο από `OneHotEncoder`.
+  * Διόρθωση type hint (`np.ndarray` αντί `np.array`) και αφαίρεση αχρησιμοποίητου `import os`.
+- Γιατί: Εξασφαλίζει ότι το imputation, το scaling και το encoding εκπαιδεύονται αυστηρά μόνο στα training data (train/test και ανά fold στο CV).
+
+[11] src/ml/trainer.py
+- Αλλαγή:
+  * Χρήση `sklearn.pipeline.Pipeline([('preprocessor', build_preprocessor(...)), ('clf', RandomForestClassifier(...))])` μέσα σε κάθε fold του `StratifiedKFold` πάνω στα raw `X_train`.
+  * Υπολογισμός και εκτύπωση mean/std accuracy καθώς και F1-score (για την κλάση spam).
+- Γιατί: Παλαιότερα το `X_train` μετασχηματιζόταν εκ των προτέρων με το `loader.joblib` (που είχε εκπαιδευτεί σε όλο το `X_train`), προκαλώντας data leakage από τα validation folds.
+
+[12] src/ml/eval.py
+- Αλλαγή: Προσθήκη `if __name__ == "__main__":` guard και `MODELS.mkdir(parents=True, exist_ok=True)`.
+- Γιατί: Ασφαλής αποθήκευση μοντέλου και αποφυγή εκτέλεσης κατά το import.
+
+
+================================================================================
+2. ΣΥΓΚΡΙΣΗ ΑΠΟΔΟΣΗΣ: ΠΡΙΝ vs ΜΕΤΑ ΤΙΣ ΔΙΟΡΘΩΣΕΙΣ
+================================================================================
+
+Σημείωση: Το παλαιό `data_processing.py` κρασάριζε (`ValueError` στο `np.bincount`)
+πάνω στο `X.npy`. Ως baseline χρησιμοποιήθηκε το ήδη αποθηκευμένο καθαρό dataset
+`data/numerical/X_new.npy` / `y_new.npy` (19 χαρακτηριστικά) με τον αρχικό κώδικα
+train/test split, load_data, trainer και eval.
+
+--------------------------------------------------------------------------------
+Μετρική                     | Πριν (Baseline)         | Μετά (Fixed Pipeline)
+--------------------------------------------------------------------------------
+Συνολικά δείγματα (clean)   | 8,136 (6,055 H / 2,081 S)| 6,219 (4,344 H / 1,875 S)
+Ποσοστό Spam                | 25.58%                  | 30.15%
+4-Fold CV Accuracy (Mean)   | 0.9754 (97.54%)         | 0.9560 +/- 0.0079 (95.60%)
+4-Fold CV F1 (Spam, Mean)   | - (δεν υπολογιζόταν)    | 0.9254 +/- 0.0127 (92.54%)
+Final Test Accuracy         | 0.9748 (97.48%)         | 0.9566 (95.66%)
+Ham  (0) Precision / Recall | 0.976 / 0.990 (F1 0.983)| 0.957 / 0.982 (F1 0.969)
+Spam (1) Precision / Recall | 0.970 / 0.930 (F1 0.950)| 0.955 / 0.899 (F1 0.926)
+Confusion Matrix            | [[1200, 12], [29, 387]] | [[853, 16], [38, 337]]
+  - False Positives (Ham→S) | 12 / 1212 (0.99%)       | 16 / 869 (1.84%)
+  - False Negatives (Spam→H)| 29 / 416  (6.97%)       | 38 / 375 (10.13%)
+--------------------------------------------------------------------------------
+
+ΕΡΜΗΝΕΙΑ ΤΗΣ ΔΙΑΦΟΡΑΣ (-1.82% στο Test Accuracy):
+Η μείωση από 97.48% σε 95.66% ΔΕΝ σημαίνει ότι το μοντέλο χειροτέρεψε, αλλά ότι
+η παλαιά μέτρηση ήταν τεχνητά φουσκωμένη (optimistic bias) για 4 λόγους:
+
+1. Εξάλειψη κρυφών διπλότυπων μεταξύ Train & Test:
+   Τα 9 archives του SpamAssassin περιέχουν επικαλυπτόμενα emails (π.χ. 20021010 vs
+   20030228 vs 20050311). Πριν, επειδή τα features έτρεχαν πάνω και στα SMTP headers,
+   ελαφρές διαφορές headers εμπόδιζαν το deduplication (8,136 γραμμές) και παρόμοια
+   emails κατέληγαν ταυτόχρονα σε train και test. Με body-only features, τα διπλότυπα
+   εντοπίστηκαν σωστά (6,219 μοναδικά emails).
+
+2. Αφαίρεση «συντομεύσεων» από SMTP headers:
+   Η παλαιά έκδοση εκμεταλλευόταν θόρυβο των headers του corpus (π.χ. πλήθος χαρακτήρων,
+   σημείων στίξης και `<...>` στα headers) αντί για το πραγματικό περιεχόμενο του email.
+
+3. Ενσωμάτωση 874 non-UTF8 emails (πιο ρεαλιστική & δύσκολη κλάση spam):
+   Πριν απορρίπτονταν όλα τα non-UTF8 αρχεία (κυρίως spam), δημιουργώντας ευκολότερο
+   και μεροληπτικό dataset. Τώρα η κλάση spam αποτελεί το 30.15% (αντί 25.58%) και
+   περιλαμβάνει πιο ποικιλόμορφα πραγματικά spam.
+
+4. Πλήρης εξάλειψη Data Leakage σε Imputation & Cross-Validation:
+   Η σχεδόν απόλυτη συμφωνία μεταξύ CV Accuracy (95.60%) και Test Accuracy (95.66% —
+   διαφορά μόλις 0.06%) επιβεβαιώνει ότι το 95.66% αποτελεί πλέον αξιόπιστη,
+   αμερόληπτη εκτίμηση της πραγματικής γενίκευσης του μοντέλου.

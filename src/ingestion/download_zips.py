@@ -6,11 +6,11 @@ from pathlib import Path
 
 
 def download_zip_file(link: str, filename: str, dir: str | Path) -> None:
+    # Fix: Convert dir to Path and create parent directories safely so str inputs and missing parents do not fail
+    dir_path = Path(dir)
+    dir_path.mkdir(parents=True, exist_ok=True)
 
-    if not os.path.exists(dir):
-        os.mkdir(dir)
-
-    file = dir / filename
+    file = dir_path / filename
 
     try: 
         with requests.get(link, stream=True) as response:
