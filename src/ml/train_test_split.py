@@ -4,7 +4,6 @@ import numpy as np
 from src.config import NUMERICAL_DATA
 
 
-# Fix: Wrap script execution in __main__ guard and use explicit .npy filenames
 if __name__ == "__main__":
     x_clean_path = NUMERICAL_DATA / "X_clean.npy"
     y_clean_path = NUMERICAL_DATA / "y_clean.npy"

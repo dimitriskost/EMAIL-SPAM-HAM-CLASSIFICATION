@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def download_zip_file(link: str, filename: str, dir: str | Path) -> None:
-    # Fix: Convert dir to Path and create parent directories safely so str inputs and missing parents do not fail
+
     dir_path = Path(dir)
     dir_path.mkdir(parents=True, exist_ok=True)
 

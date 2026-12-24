@@ -1,7 +1,6 @@
 
 import os
 import numpy as np
-# Fix: Replace wildcard import with explicit imports and remove unused DATA_DIR import
 from src.ingestion.parse_text_funcs import (
     split_headers_and_body,
     get_number_of_chars,
@@ -31,7 +30,7 @@ features = 19  # Update this counter with the current number of features
 
 def vectorize_email(email_text):
     """"""
-    # Fix: Tokenize body words only so SMTP headers do not pollute avg_word_length and unique_word_ratio
+    # Tokenize body words only 
     _, body = split_headers_and_body(email_text)
     words_list = body.split()
     vector = np.zeros(features, dtype=np.float64)
@@ -48,7 +47,6 @@ def vectorize_email(email_text):
     vector[3] = determine_day_bucket(time_sent)
     week_day = get_weekday_sent(email_text)
     days_match = {'Mon': 0, 'Tue': 1, 'Wed': 2, 'Thu': 3, 'Fri': 4, 'Sat': 5, 'Sun': 6}
-    # Fix: Return None (NaN) instead of -1 for invalid weekdays so downstream imputation handles them cleanly without crashing
     day_num = days_match.get(week_day.capitalize(), None) if week_day else None
     vector[4] = day_num
 
@@ -81,21 +79,18 @@ def vectorize_email(email_text):
 
 def X_compute():
     os.makedirs(NUMERICAL_DATA, exist_ok=True)
-
-    # Fix: Collect file lists via os.scandir with is_file() to guarantee row count matches iterated files
     spam_files = [entry.path for entry in os.scandir(SPAM_EMAILS_PATH) if entry.is_file()]
     ham_files = [entry.path for entry in os.scandir(HAM_EMAILS_PATH) if entry.is_file()]
     total_emails = len(spam_files) + len(ham_files)
 
     # Pre-allocate memory to save some time
     X = np.zeros((total_emails, features), dtype=np.float64)
-    # Fix: Store labels explicitly as int64 instead of uninitialized float64
+    # Store labels explicitly as int64 instead of float64
     y = np.empty((total_emails,), dtype=np.int64)
 
     row_idx = 0
 
     for filepath in spam_files:
-        # Fix: Specify encoding='utf-8' explicitly with errors='replace' for cross-platform safety
         with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
             text = f.read()
         X[row_idx] = vectorize_email(text)

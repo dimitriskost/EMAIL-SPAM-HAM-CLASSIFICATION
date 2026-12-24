@@ -8,7 +8,7 @@ import joblib
 from pathlib import Path
 
 
-# Fix: Extract preprocessor builder with train-only imputation inside ColumnTransformer
+# Extract preprocessor builder with train-only imputation inside ColumnTransformer
 # to prevent data leakage during train/test split and cross-validation
 def build_preprocessor(
     n_features: int,
@@ -21,7 +21,7 @@ def build_preprocessor(
         ('num', StandardScaler(), continuous_cols),
     ]
 
-    # Fix: Impute column 3 (day bucket) with median and other categorical columns (e.g., weekday) with mode on train fold only
+    # Impute column 3 (day bucket) with median and other categorical columns (weekday) with mode on train set
     median_cat_cols = [c for c in categ_cols if c == 3]
     mode_cat_cols = [c for c in categ_cols if c != 3]
 
@@ -48,7 +48,6 @@ def build_preprocessor(
     return ColumnTransformer(transformers)
 
 
-# Fix: Correct type annotation from np.array (function) to np.ndarray and remove unused os import
 def load_data(
     X: np.ndarray,
     categ_cols: tuple[int, ...] = (3, 4),
@@ -58,7 +57,7 @@ def load_data(
 ):
     """"""
     X = X.astype(np.float64).copy()
-    # Fix: Validate no Inf values anywhere and no NaNs in non-categorical columns (categorical NaNs are imputed by the pipeline)
+    # Validate no Inf & NaN values in non-categorical columns 
     non_categ_cols = [j for j in range(X.shape[1]) if j not in categ_cols]
     assert not np.isinf(X).any() and not np.isnan(X[:, non_categ_cols]).any(), "dirty input"
 

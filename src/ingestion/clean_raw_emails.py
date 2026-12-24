@@ -1,12 +1,11 @@
 
 import os
 from pathlib import Path
-# Fix: Import SPAM_EMAILS_PATH and HAM_EMAILS_PATH from config instead of redefining paths at module import time
 from src.config import RAW_FILES_PATH, SPAM_EMAILS_PATH, HAM_EMAILS_PATH
 
 
 def file_check(root_dir):
-    # Fix: Create output directories inside the function to avoid side effects on import
+
     SPAM_EMAILS_PATH.mkdir(parents=True, exist_ok=True)
     HAM_EMAILS_PATH.mkdir(parents=True, exist_ok=True)
 
@@ -15,10 +14,10 @@ def file_check(root_dir):
     valid_files = []
     for root, dirs, files in os.walk(root_dir):
         folder_name = os.path.basename(root).lower()
-        # Fix: Build a unique prefix from relative path so identical filenames across archives do not overwrite each other
+        # Unique prefix from relative path so identical filenames across archives do not overwrite each other
         rel_prefix = str(Path(root).relative_to(root_dir)).replace(os.sep, "_")
         for file in files:
-            # Fix: Skip SpamAssassin metadata 'cmds' files that are not emails
+            # Skip SpamAssassin metadata cmds files
             if file == "cmds":
                 continue
             path = os.path.join(root, file)
@@ -31,7 +30,7 @@ def file_check(root_dir):
                 ose_files.append(path)
                 continue
             except UnicodeDecodeError:
-                # Fix: Fall back to latin-1 decoding instead of dropping non-UTF8 emails (reduces selection bias against spam)
+                # Check for latin-1 encoding instead of dropping out non-UTF8 emails 
                 non_utf8.append(path)
                 try:
                     with open(path, mode="r", encoding="latin-1") as f:

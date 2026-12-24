@@ -1,0 +1,21 @@
+.
+├── src
+│   ├── config.py
+│   ├── ingestion
+│   │   ├── clean_raw_emails.py
+│   │   ├── decompress_zips.py
+│   │   ├── download_zips.py
+│   │   ├── email_vectorization.py
+│   │   └── parse_text_funcs.py
+│   ├── ml
+│   │   ├── eval.py
+│   │   ├── load_data.py
+│   │   ├── train_test_split.py
+│   │   └── trainer.py
+│   ├── preprocessing
+│   │   ├── data_exploration.py
+│   │   └── data_processing.py
+│   └── 
+└── tree.txt
+
+5 directories, 14 files

@@ -8,7 +8,7 @@ from src.ml.load_data import build_preprocessor
 
 
 def model(X, y):
-    # Fix: Cast labels to int and fit preprocessor + classifier inside a Pipeline per fold
+    # Cast labels to int and fit preprocessor + classifier inside a Pipeline per fold
     # so validation-fold statistics never leak into scaling, imputation, or encoding
     y = y.astype(int)
     cv = StratifiedKFold(n_splits=4, shuffle=True, random_state=42)
@@ -32,7 +32,6 @@ def model(X, y):
 if __name__ == "__main__":
     from src.config import NUMERICAL_DATA
 
-    # Fix: Pass raw X_train directly into CV instead of pre-transforming with a globally fitted loader.joblib
     X_train = np.load(NUMERICAL_DATA / "X_train.npy")
     y_train = np.load(NUMERICAL_DATA / "y_train.npy")
     acc_scores, f1_scores = model(X_train, y_train)

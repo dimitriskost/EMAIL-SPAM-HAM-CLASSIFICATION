@@ -7,7 +7,6 @@ import joblib
 import numpy as np
 
 
-# Fix: Wrap script execution in __main__ guard and ensure MODELS directory exists before saving
 if __name__ == "__main__":
     # Load datasets
     X_train = np.load(NUMERICAL_DATA / "X_train.npy")
